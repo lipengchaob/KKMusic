@@ -2,6 +2,8 @@
 
 自己做的网络音乐播放器。白色简洁界面，参考 QQ 音乐布局，基于 Electron，支持可插拔音源与桌面歌词。
 
+Windows 用户可直接在 [Releases](https://github.com/lipengchaob/KKMusic/releases) 下载 `KKMusic-Setup-1.0.0.exe` 安装包，双击安装即可。
+
 ## 功能
 
 - 白色简洁主界面：发现音乐、搜索、自建折叠歌单、播放历史、设置
