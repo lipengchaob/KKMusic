@@ -1,0 +1,27 @@
+# 依赖与构建产物
+node_modules/
+dist/
+build/*.nsz
+build/*.7z
+build/*.exe
+
+# 由 .base64 资源自动还原的二进制文件
+build/icon.ico
+build/icon.png
+preview.png
+
+# 运行时缓存 / 日志
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# 本地快捷方式与旧备份
+*.lnk
+*.url
+*.url.bak
+*.miora
+
+# 编辑器
+.vscode/
+.idea/

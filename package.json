@@ -1,0 +1,19 @@
+{
+  "name": "kk-music",
+  "version": "1.0.0",
+  "description": "KKMusic — 网络音乐播放器，白色简洁风格，可插拔音源",
+  "main": "main.js",
+  "author": "axiba",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "node scripts/restore-assets.js"
+  },
+  "devDependencies": {
+    "electron": "45.1.0"
+  },
+  "dependencies": {
+    "NeteaseCloudMusicApi": "^4.34.1",
+    "web-music-api": "^1.0.0"
+  }
+}
