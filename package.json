@@ -10,10 +10,36 @@
     "postinstall": "node scripts/restore-assets.js"
   },
   "devDependencies": {
-    "electron": "45.1.0"
+    "electron": "45.1.0",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "NeteaseCloudMusicApi": "^4.34.1",
     "web-music-api": "^1.0.0"
+  },
+  "build": {
+    "appId": "com.kkmusic.app",
+    "productName": "KKMusic",
+    "files": [
+      "main.js",
+      "preload.js",
+      "lyric-preload.js",
+      "src/**/*",
+      "build/icon.ico",
+      "build/*.base64",
+      "scripts/**/*",
+      "preview.png.base64",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "KKMusic"
+    }
   }
 }
