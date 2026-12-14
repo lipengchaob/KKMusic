@@ -252,6 +252,10 @@ svg { display: block; }
   display: flex; align-items: center; gap: 3px;
 }
 .playlist-play-count svg { width: 11px; height: 11px; }
+/* 歌名下方：曲目数量 */
+.playlist-meta {
+  margin-top: 3px; font-size: 11px; color: var(--text-faint);
+}
 .playlist-pager {
   display: flex; justify-content: center; align-items: center; gap: 8px;
   margin: 26px 0 4px;
