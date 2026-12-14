@@ -164,6 +164,7 @@ function wrap(fn) {
 
 ipcMain.handle('music:resolveLink', wrap(input => music.resolveLink(input)));
 ipcMain.handle('music:search', wrap((kw, limit) => music.search(kw, limit)));
+ipcMain.handle('music:searchSuggest', wrap((kw, limit) => music.searchSuggest(kw, limit)));
 ipcMain.handle('music:url', wrap(id => music.getPlayUrl(id)));
 ipcMain.handle('music:playUrl', wrap(song => music.playUrlFor(song)));
 ipcMain.handle('music:lyric', wrap(id => music.getLyric(id)));

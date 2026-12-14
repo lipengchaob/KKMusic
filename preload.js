@@ -5,6 +5,7 @@ const call = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 contextBridge.exposeInMainWorld('musicApi', {
   resolveLink: input => call('music:resolveLink', input),
   search: (kw, limit) => call('music:search', kw, limit),
+  searchSuggest: (kw, limit) => call('music:searchSuggest', kw, limit),
   getUrl: id => call('music:url', id),
   playUrl: song => call('music:playUrl', song),
   getLyric: id => call('music:lyric', id),

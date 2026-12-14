@@ -66,6 +66,7 @@
             <input id="searchInput" type="text" placeholder="搜索歌曲、歌手" autocomplete="off">
           </div>
           <div class="search-history" id="searchHistory" style="display:none"></div>
+          <div class="search-suggest" id="searchSuggest" style="display:none"></div>
         </div>
       </header>
 
@@ -78,10 +79,7 @@
           <h2 class="section-title" id="douyinTitle" style="margin-top:34px">抖音 · 汽水热歌 <span class="section-sub" id="douyinSub"></span></h2>
           <div class="playlist-grid" id="douyinGrid"></div>
 
-          <h2 class="section-title" id="chartTitle" style="margin-top:34px">排行榜 <span class="section-sub" id="chartSub"></span></h2>
-          <div class="playlist-grid chart-grid" id="chartGrid"></div>
-
-          <h2 class="section-title" id="recommendTitle" style="margin-top:34px">音源推荐歌单</h2>
+          <h2 class="section-title" id="recommendTitle" style="margin-top:34px">音源推荐歌单 <span class="section-sub" id="recommendSub"></span></h2>
           <div class="playlist-grid" id="playlistGrid"></div>
           <div class="playlist-pager" id="playlistPager"></div>
           <div class="loading" id="discoverLoading">正在加载推荐…</div>
@@ -109,6 +107,10 @@
 
         <!-- 歌单详情（左侧点选歌单后在此显示歌曲列表） -->
         <section class="view" id="view-playlist-detail">
+          <button class="pl-back" id="plBackBtn" title="返回上一页">
+            <svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M15 4L7 12l8 8"/></svg>
+            <span>返回</span>
+          </button>
           <div class="pl-detail-head compact">
             <div class="pl-detail-meta">
               <div class="pl-detail-kind" id="plDetailKind">自建歌单</div>

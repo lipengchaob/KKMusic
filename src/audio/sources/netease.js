@@ -158,6 +158,51 @@ async function toplists(limit = 40) {
   }
 }
 
+// 搜索联想：云端搜索拿相关歌曲，按热度 pop 排序（同名只留热度最高的一条）
+async function suggestSongs(keyword, limit = 8) {
+  const kw = String(keyword || '').trim();
+  if (!kw) return [];
+  const key = kw.toLowerCase();
+  // 排序：以关键词开头 > 包含关键词 > 其余，同档按热度 pop 降序
+  const rel = name => {
+    const n = String(name || '').toLowerCase();
+    if (n.startsWith(key)) return 2;
+    if (n.includes(key)) return 1;
+    return 0;
+  };
+
+  const pick = (list, popOf) => {
+    const seen = new Set();
+    return list.map(s => ({
+      name: s.name || '',
+      artists: (s.ar || s.artists || []).map(a => a.name).join(' / '),
+      pop: Number(popOf(s)) || 0
+    })).filter(x => x.name)
+      .sort((a, b) => (rel(b.name) - rel(a.name)) || (b.pop - a.pop))
+      .filter(x => {
+        const k = x.name.toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      })
+      .slice(0, limit);
+  };
+
+  try {
+    const res = await api.cloudsearch({ keywords: kw, type: 1, limit: Math.max(10, limit * 2), offset: 0 });
+    const songs = (res.body && res.body.result && res.body.result.songs) || [];
+    if (songs.length) return pick(songs, s => s.pop);
+  } catch (_) {}
+
+  try {
+    const res = await api.search_suggest({ keywords: kw });
+    const songs = (res.body && res.body.result && res.body.result.songs) || [];
+    if (songs.length) return pick(songs, () => 0);
+  } catch (_) {}
+
+  return [];
+}
+
 async function playlistDetail(id) {
   try {
     const res = await api.playlist_detail({ id: id });
@@ -180,6 +225,7 @@ module.exports = {
   getLyric,
   getDetail,
   recommend,
+  suggestSongs,
   searchPlaylists,
   categoryPlaylists,
   toplists,

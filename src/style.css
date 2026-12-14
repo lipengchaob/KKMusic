@@ -165,11 +165,26 @@ svg { display: block; }
   user-select: text;
 }
 .search-box input::placeholder { color: var(--text-faint); }
-.search-history {
+.search-history,
+.search-suggest {
   position: absolute; top: 44px; left: 0; width: 100%; z-index: 40;
   background: #fff; border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 10px 30px rgba(0,0,0,.12); padding: 8px 0; overflow: hidden;
 }
+.search-suggest-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 4px 14px 8px; font-size: 12px; color: var(--text-faint);
+}
+.search-suggest-item {
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 14px; font-size: 13px; color: var(--text);
+  cursor: pointer;
+}
+.search-suggest-item:hover, .search-suggest-item.active { background: var(--bg-soft); }
+.search-suggest-item svg { width: 14px; height: 14px; color: var(--text-faint); flex-shrink: 0; }
+.search-suggest-item .ss-name { flex-shrink: 0; max-width: 65%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-suggest-item .ss-name em { font-style: normal; color: var(--accent); font-weight: 600; }
+.search-suggest-item .ss-artist { font-size: 12px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-history-head {
   display: flex; align-items: center; justify-content: space-between;
   padding: 4px 14px 8px; font-size: 12px; color: var(--text-faint);
@@ -213,10 +228,6 @@ svg { display: block; }
   gap: 22px 18px;
 }
 .playlist-card { cursor: pointer; }
-/* 排行榜：卡片略小，一排放下 6 个榜单 */
-.chart-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px 14px; }
-.chart-grid .playlist-name { font-size: 12.5px; }
-.chart-grid .playlist-play-count { font-size: 10px; padding: 1px 6px; }
 .playlist-cover {
   width: 100%; aspect-ratio: 1;
   border-radius: 10px;
@@ -508,6 +519,15 @@ input[type=range]:hover::-webkit-slider-thumb { opacity: 1; }
 }
 .back-btn:hover { color: var(--accent); }
 .back-btn svg { width: 18px; height: 18px; }
+.pl-back {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-bottom: 14px; padding: 6px 14px 6px 9px;
+  border: 1px solid var(--border); border-radius: 18px;
+  background: #fff; color: var(--text-sub);
+  font-size: 13px; cursor: pointer; transition: all .15s;
+}
+.pl-back:hover { color: var(--accent); border-color: var(--accent); }
+.pl-back svg { width: 16px; height: 16px; }
 .pl-detail-head { display: flex; gap: 22px; margin-bottom: 24px; }
 .pl-detail-cover {
   width: 180px; height: 180px; flex-shrink: 0;

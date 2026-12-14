@@ -125,9 +125,71 @@ async function findOnCurrentSource(song) {
   return null;
 }
 
+/* ---------- 发现页“音源推荐歌单”：分类热门歌单池（多页） ---------- */
+const MORE_MAX = 120;              // 推荐区最多 120 张，约 8 页
+const MORE_TTL = 10 * 60 * 1000;   // 歌单池缓存 10 分钟，翻页/切页不重复请求
+const MORE_CATS = ['抖音', '热歌', '华语', '流行', '民谣', '摇滚', '说唱', '电子'];
+let morePoolCache = { at: 0, items: [] };
+
+async function buildMorePool() {
+  if (Date.now() - morePoolCache.at < MORE_TTL && morePoolCache.items.length) {
+    return morePoolCache.items;
+  }
+  const batches = await Promise.all(
+    MORE_CATS.map(cat => neteaseSource.categoryPlaylists(cat, 40, 0).catch(() => []))
+  );
+  const seen = new Set();
+  const out = [];
+  for (const arr of batches) {
+    for (const p of Array.isArray(arr) ? arr : []) {
+      if (!p || !p.id) continue;
+      const k = String(p.id);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(p);
+    }
+  }
+  if (out.length) morePoolCache = { at: Date.now(), items: out };
+  return out;
+}
+
 module.exports = {
   resolveLink: input => link.resolveLink(input),
   search: (kw, limit) => current().search(kw, limit),
+  // 搜索联想：当前音源（真正能播的曲库）与网易搜索结果合并，
+  // 按热度打分排序（音源排位越靠前热度越高，网易结果用 pop），同名去重
+  searchSuggest: async (kw, limit = 8) => {
+    const key = String(kw || '').trim();
+    if (!key) return [];
+    const n = Math.max(1, Math.min(12, Number(limit) || 8));
+    const jobs = [];
+    const cur = current();
+    if (cur && cur.id !== 'link') {
+      jobs.push(cur.search(key, n + 4).then(list =>
+        (list || []).map((s, i) => ({ name: s.name || '', artists: s.artists || '', score: 120 - i * 5 }))
+      ).catch(() => []));
+    }
+    jobs.push(neteaseSource.suggestSongs(key, n + 4).then(list =>
+      (list || []).map(s => ({ name: s.name, artists: s.artists, score: Number(s.pop) || 0 }))
+    ).catch(() => []));
+
+    const groups = await Promise.all(jobs);
+    const nk = normText(key);
+    const all = [].concat(...groups).filter(x => x.name);
+    // 只留歌名或歌手真的含关键词的结果，避免联想里混进无关歌曲
+    const hit = all.filter(x => normText(x.name).includes(nk) || normText(x.artists).includes(nk));
+    const merged = (hit.length ? hit : all).sort((a, b) => b.score - a.score);
+    const seen = new Set();
+    const out = [];
+    for (const it of merged) {
+      const k = normText(it.name);
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      out.push({ name: it.name, artists: it.artists, pop: it.score });
+      if (out.length >= n) break;
+    }
+    return out;
+  },
   getPlayUrl: id => sourceForId(id).getPlayUrl(rawId(id)),
   // 播放地址：网易云歌单/榜单的曲子先尝试用当前音源放完整版，失败再回落到网易试听
   playUrlFor: async song => {
@@ -157,38 +219,43 @@ module.exports = {
   // 发现页分区：全部是曲库里的真实歌单，点进去就是完整曲目列表
   discoverSections: async () => {
     const nsItem = p => Object.assign({}, p, { id: 'ns:' + p.id });
-    const CHART_PREFER = ['飙升榜', '热歌榜', '新歌榜', '原创榜', '网络热歌榜', '网易云中文说唱榜'];
 
     // 1) 推荐：优先当前音源自带的推荐，没有就用网易云推荐兜底
     let personalized = [];
-    try { personalized = await current().recommend(30); } catch (_) {}
+    try { personalized = await current().recommend(60); } catch (_) {}
     if (!Array.isArray(personalized) || personalized.length < 8) {
-      try { personalized = await neteaseSource.recommend(30); } catch (_) { personalized = []; }
+      try { personalized = await neteaseSource.recommend(60); } catch (_) { personalized = []; }
     }
 
-    // 2) 抖音 / 汽水热歌：直接搜曲库真实歌单，按曲目数排序，太小的歌单不要
-    let douyin = [];
-    try { douyin = await neteaseSource.searchPlaylists('抖音汽水热歌', 20); } catch (_) {}
+    const [douyinRaw, pool] = await Promise.all([
+      // 2) 抖音 / 汽水热歌：直接搜曲库真实歌单，按播放量排序，太小的歌单不要
+      neteaseSource.searchPlaylists('抖音汽水热歌', 30).catch(() => []),
+      // 3) 分类热门歌单池：撑起多页推荐
+      buildMorePool()
+    ]);
+
     const NOISE = /儿歌|儿童|故事|胎教|白噪音/;
-    douyin = douyin
+    const douyin = (Array.isArray(douyinRaw) ? douyinRaw : [])
       .filter(p => (p.trackCount || 0) >= 50 && !NOISE.test(p.name || ''))
       .sort((a, b) => (b.playCount || 0) - (a.playCount || 0))
-      .slice(0, 8);
+      .slice(0, 12);
 
-    // 3) 官方排行榜
-    let charts = [];
-    try { charts = await neteaseSource.toplists(40); } catch (_) {}
-    charts = charts
-      .map(p => ({ p, rank: CHART_PREFER.indexOf(p.name) }))
-      .sort((a, b) => (a.rank < 0 ? 99 : a.rank) - (b.rank < 0 ? 99 : b.rank))
-      .map(x => x.p)
-      .slice(0, 6);
+    // 推荐区：个人推荐在前，分类热门补齐，去重后最多 120 张（分页约 8 页）
+    const seen = new Set();
+    const more = [];
+    for (const p of (Array.isArray(personalized) ? personalized.slice(5) : []).concat(pool)) {
+      if (!p || !p.id) continue;
+      const k = String(p.id);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      more.push(nsItem(p));
+      if (more.length >= MORE_MAX) break;
+    }
 
     return [
       { key: 'hot', title: '热门歌单', items: personalized.slice(0, 5).map(nsItem) },
       { key: 'douyin', title: '抖音 · 汽水热歌', sub: '曲库真实歌单，曲目完整', items: douyin.map(nsItem) },
-      { key: 'charts', title: '排行榜', sub: '官方榜单，整榜曲目', items: charts.map(nsItem) },
-      { key: 'more', title: '音源推荐歌单', items: personalized.slice(5).map(nsItem) }
+      { key: 'more', title: '音源推荐歌单', sub: `${more.length} 张`, items: more }
     ];
   },
   recommend: () => current().recommend(),

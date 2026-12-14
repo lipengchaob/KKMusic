@@ -17,7 +17,8 @@ const state = {
   sourceId: 'netease', // 当前音源
   discoverAll: [],    // 发现页音源歌单（热门 + 推荐）
   discoverPage: 1,    // 推荐歌单当前页
-  srcPlaylist: null   // 正在查看的音源歌单 {id, name, songs}
+  srcPlaylist: null,  // 正在查看的音源歌单 {id, name, songs}
+  detailFrom: 'discover' // 歌单详情页的来源视图，返回按钮用
 };
 
 /* ---------- 桌面歌词 ---------- */
@@ -202,23 +203,34 @@ document.querySelectorAll('.nav-item').forEach(n => {
 let searchTimer = null;
 $('searchInput').addEventListener('input', e => {
   clearTimeout(searchTimer);
+  clearTimeout(suggestTimer);
   const kw = e.target.value.trim();
   if (!kw) {
+    hideSuggest();
     $('searchResults').style.display = 'none';
     $('searchEmpty').style.display = 'flex';
     return;
   }
   // 链接音源不做实时搜索，等回车解析
-  if (state.sourceId !== 'link') searchTimer = setTimeout(() => doSearch(kw), 400);
+  if (state.sourceId !== 'link') {
+    suggestTimer = setTimeout(() => fetchSuggest(kw), 150);
+    searchTimer = setTimeout(() => doSearch(kw), 400);
+  }
 });
 $('searchInput').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' && suggestItems.length) { e.preventDefault(); moveSuggest(1); return; }
+  if (e.key === 'ArrowUp' && suggestItems.length) { e.preventDefault(); moveSuggest(-1); return; }
+  if (e.key === 'Escape') { hideSuggest(); hideSearchHistory(); return; }
   if (e.key !== 'Enter') return;
   const val = e.target.value.trim();
   if (!val) return;
   if (state.sourceId === 'link') doResolveLink(val);
+  else if (suggestIndex >= 0) { pickSuggest(suggestIndex); return; }
   else { pushSearchHistory(val); doSearch(val); }
+  hideSuggest();
   hideSearchHistory();
 });
+$('searchInput').addEventListener('blur', () => setTimeout(hideSuggest, 150));
 
 /* ---------- 搜索历史 ---------- */
 const SEARCH_HISTORY_KEY = 'kkmusic_search_history';
@@ -274,7 +286,82 @@ function hideSearchHistory() {
   const box = $('searchHistory');
   if (box) box.style.display = 'none';
 }
-$('searchInput')?.addEventListener('focus', showSearchHistory);
+
+/* ---------- 搜索联想：输入时提示相关歌曲，按热度排序 ---------- */
+let suggestTimer = null;
+let suggestSeq = 0;
+let suggestItems = [];
+let suggestIndex = -1;
+
+function hideSuggest() {
+  const box = $('searchSuggest');
+  if (box) box.style.display = 'none';
+  suggestItems = [];
+  suggestIndex = -1;
+}
+
+function highlightKw(text, kw) {
+  const s = String(text || '');
+  const key = String(kw || '');
+  const i = key ? s.toLowerCase().indexOf(key.toLowerCase()) : -1;
+  if (i < 0) return escapeHtml(s);
+  return escapeHtml(s.slice(0, i)) + '<em>' + escapeHtml(s.slice(i, i + key.length)) + '</em>' + escapeHtml(s.slice(i + key.length));
+}
+
+function renderSuggest(items, kw) {
+  const box = $('searchSuggest');
+  if (!box) return;
+  suggestItems = items;
+  suggestIndex = -1;
+  if (!items.length) { hideSuggest(); return; }
+  hideSearchHistory();
+  box.innerHTML = '<div class="search-suggest-head"><span>搜索建议</span><span>按热度</span></div>'
+    + items.map((it, i) => `<div class="search-suggest-item" data-i="${i}">
+        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+        <span class="ss-name">${highlightKw(it.name, kw)}</span>
+        ${it.artists ? `<span class="ss-artist">${escapeHtml(it.artists)}</span>` : ''}
+      </div>`).join('');
+  box.querySelectorAll('.search-suggest-item').forEach(el => {
+    el.addEventListener('mousedown', e => { e.preventDefault(); pickSuggest(Number(el.dataset.i)); });
+  });
+  box.style.display = 'block';
+}
+
+function moveSuggest(step) {
+  if (!suggestItems.length) return;
+  suggestIndex = (suggestIndex + step + suggestItems.length) % suggestItems.length;
+  document.querySelectorAll('.search-suggest-item').forEach((el, i) => {
+    el.classList.toggle('active', i === suggestIndex);
+  });
+}
+
+function pickSuggest(i) {
+  const it = suggestItems[i];
+  if (!it) return;
+  const kw = it.name;
+  hideSuggest();
+  hideSearchHistory();
+  $('searchInput').value = kw;
+  pushSearchHistory(kw);
+  doSearch(kw);
+}
+
+async function fetchSuggest(kw) {
+  const seq = ++suggestSeq;
+  try {
+    const list = await call('searchSuggest', kw, 8);
+    if (seq !== suggestSeq) return;
+    if ($('searchInput').value.trim() !== kw) return;
+    renderSuggest(Array.isArray(list) ? list : [], kw);
+  } catch (_) {
+    if (seq === suggestSeq) hideSuggest();
+  }
+}
+
+$('searchInput')?.addEventListener('focus', () => {
+  if (suggestItems.length) return;
+  showSearchHistory();
+});
 
 async function doSearch(kw) {
   if (!kw) return;
@@ -353,7 +440,13 @@ function renderRecommendPage() {
     b.className = 'pager-btn' + (cls ? ' ' + cls : '');
     b.innerHTML = label;
     if (!cls && page === state.discoverPage) b.classList.add('active');
-    b.addEventListener('click', () => { state.discoverPage = page; renderRecommendPage(); });
+    b.addEventListener('click', () => {
+      state.discoverPage = page;
+      renderRecommendPage();
+      const t = $('recommendTitle');
+      const c = $('content');
+      if (t && c) c.scrollTop = Math.max(0, t.offsetTop - 24);
+    });
     pager.appendChild(b);
   };
   add(arrowPath('prev'), Math.max(1, state.discoverPage - 1), 'pager-arrow');
@@ -387,13 +480,10 @@ async function loadDiscover() {
     $('douyinTitle').style.display = hasDy ? '' : 'none';
     if (hasDy && dy.sub) $('douyinSub').textContent = dy.sub;
 
-    const ch = byKey.charts || { items: [] };
-    const hasCh = renderDiscoverGrid('chartGrid', ch.items);
-    $('chartTitle').style.display = hasCh ? '' : 'none';
-    if (hasCh && ch.sub) $('chartSub').textContent = ch.sub;
-
     state.discoverAll = (byKey.more && byKey.more.items) || [];
     state.discoverPage = 1;
+    const recSub = $('recommendSub');
+    if (recSub) recSub.textContent = state.discoverAll.length > DISCOVER_PAGE_SIZE ? `${state.discoverAll.length} 张` : '';
     if (loading) loading.style.display = 'none';
     renderRecommendPage();
   } catch (e) {
@@ -415,6 +505,7 @@ async function openDiscoverPlaylist(id, name) {
     const title = (data && data.name) || name || '歌单';
     state.srcPlaylist = { id, name: title, songs };
     state.currentPlaylistId = SRC_PLAYLIST;
+    state.detailFrom = 'discover';
     $('plDetailKind').textContent = '音源歌单';
     $('plDetailName').textContent = title;
     $('plDetailCount').textContent = `${songs.length} 首歌曲`;
@@ -625,6 +716,7 @@ function toggleFolder() {
 /* ---------- 歌单详情 / 管理 ---------- */
 function openPlaylist(id) {
   state.currentPlaylistId = id;
+  state.detailFrom = 'library';
   const pl = getPlaylist(id);
   const songs = pl ? (pl.songs || []) : state.library;
   $('plDetailKind').textContent = pl ? '自建歌单' : '系统歌单';
@@ -751,6 +843,9 @@ function bindPlaylistEvents() {
     else if (e.key === 'Escape') closeNameModal();
   });
   $('nameModal')?.addEventListener('click', e => { if (e.target === $('nameModal')) closeNameModal(); });
+  $('plBackBtn')?.addEventListener('click', () => {
+    switchView(state.detailFrom === 'library' ? 'library' : 'discover');
+  });
   $('plRenameBtn')?.addEventListener('click', () => showNameModal('rename'));
   $('plDeleteBtn')?.addEventListener('click', () => {
     if (state.currentPlaylistId && state.currentPlaylistId !== SRC_PLAYLIST) deletePlaylist(state.currentPlaylistId);
