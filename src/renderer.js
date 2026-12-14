@@ -12,6 +12,10 @@ const state = {
   searchSongs: [],
   lyric: '',
   trans: '',
+  lyricMeta: null,   // 歌词排查结果 { source, key, verified, reason, alternatives }
+  lyricSongId: '',   // 当前歌词对应的歌曲 id
+  lyricDur: 0,       // 排查时使用的时长（ms）
+  lyricSkip: [],     // 已经用过的候选 key，供「换一版歌词」使用
   lyricLines: [],     // 解析后的桌面歌词 [{time, text}]
   lyricIndex: -1,     // 桌面歌词当前行
   sourceId: 'netease', // 当前音源
@@ -1007,9 +1011,18 @@ audio.addEventListener('play', () => {
 // 网易云歌单里的冷门/外语曲目，当前音源找不到同款时会退回 30 秒试听，提示一下
 audio.addEventListener('loadedmetadata', () => {
   const song = state.queue[state.current];
-  if (!song || !String(song.id).startsWith('nid:')) return;
-  if (audio.duration > 0 && audio.duration <= 35) {
+  if (!song) return;
+  if (String(song.id).startsWith('nid:') && audio.duration > 0 && audio.duration <= 35) {
     toast('当前音源没找到这首歌的完整版，先试听 30 秒');
+  }
+  // 拿到真实时长后复检歌词：之前按估算时长挑的版本可能不对，自动换到能对上的那一版
+  const realDur = Math.round((audio.duration || 0) * 1000);
+  if (realDur > 0) {
+    if (state.lyricPending) {
+      state.lyricRecheck = realDur; // 排查还在进行，结束后自动再校验一次
+    } else if (String(song.id) === String(state.lyricSongId) && Math.abs(realDur - (state.lyricDur || 0)) > 3000) {
+      loadLyricFor(song, { duration: realDur, force: true });
+    }
   }
 });
 audio.addEventListener('pause', () => {
@@ -1162,6 +1175,7 @@ function renderLyricLines() {
   if (!lines.length) {
     box.innerHTML = '';
     if (hint) hint.style.display = 'block';
+    updateLyricHint();
     return;
   }
   if (hint) hint.style.display = 'none';
@@ -1186,6 +1200,7 @@ function renderLyricLines() {
   box.onwheel = null;
   highlightLyricLine();
   updateLyricProgress();
+  updateLyricHint();
 }
 
 function highlightLyricLine() {
@@ -1241,20 +1256,31 @@ function updateLyricProgress() {
   if (fill) fill.style.width = pct + '%';
 }
 
-async function loadLyricFor(song) {
+async function loadLyricFor(song, opts = {}) {
   if (!song) return;
+  const songId = String(song.id);
+  state.lyricPending = true;
   try {
-    // 优先使用当前音源自带的歌词
-    let l = null;
-    try { l = await call('getLyric', song.id); } catch (_) {}
-    // 音源没有歌词时，才用“歌名+主歌手+时长”严格一致的曲库歌词兜底
-    if (!l || !/\[\d{1,3}:\d{2}/.test(l.lrc || '')) {
-      try { l = await call('matchLyricStrict', song); } catch (_) {}
-    }
-    // 仅接受含时间戳的有效歌词
-    if (!l || !/\[\d{1,3}:\d{2}/.test(l.lrc || '')) l = { lrc: '', trans: '' };
-    state.lyric = l.lrc || '';
-    state.trans = l.trans || '';
+    // 真实播放时长优先（audio.duration），其次歌曲信息里的时长
+    const realDur = Math.round((audio.duration || 0) * 1000);
+    const dur = opts.duration || realDur || Number(song.duration) || 0;
+    const skip = opts.skip || [];
+    const prevKey = state.lyricMeta && state.lyricMeta.key;
+
+    let r = null;
+    try { r = await call('resolveLyric', song, { duration: dur, skip }); } catch (_) {}
+    if (!r) r = { lrc: '', trans: '', source: '', key: '', verified: false, reason: '', tried: 0, alternatives: [] };
+
+    // 已经切到别的歌了，本次结果作废
+    const cur = state.queue[state.current];
+    if (cur && String(cur.id) !== songId) return;
+
+    state.lyric = r.lrc || '';
+    state.trans = r.trans || '';
+    state.lyricMeta = r;
+    state.lyricSongId = songId;
+    state.lyricDur = dur;
+    state.lyricSkip = skip.concat(r.key ? [r.key] : []);
     state.lyricLines = parseLrc(state.lyric);
     state.lyricIndex = -1;
     lyricViewIndex = -1;
@@ -1265,13 +1291,65 @@ async function loadLyricFor(song) {
       window.musicApi.lyricIndex(-1).catch(() => {});
       pushLyricClock(true);
     }
-  } catch (_) {}
+    updateLyricHint();
+
+    // 自动切换提示：之前有词、这次换了来源，说明排查后换了版本
+    if (!opts.quiet && state.lyric && prevKey && r.key && prevKey !== r.key) {
+      toast('歌词不匹配，已自动切换到：' + (r.source || '其他版本'));
+    }
+  } catch (_) {
+  } finally {
+    state.lyricPending = false;
+  }
+
+  // 排查期间拿到了真实时长：按真实时长再校验一次，不对就自动换版本
+  const recheck = state.lyricRecheck || 0;
+  state.lyricRecheck = 0;
+  if (recheck > 0 && Math.abs(recheck - (state.lyricDur || 0)) > 3000) {
+    await loadLyricFor(song, { duration: recheck, force: true, quiet: true });
+  }
+}
+
+// 歌词页提示：来源 + 是否通过校验
+function updateLyricHint() {
+  const hint = $('lyricsHint');
+  const src = $('lyricsSource');
+  const m = state.lyricMeta;
+  if (hint) {
+    if (!state.lyricLines || !state.lyricLines.length) {
+      hint.style.display = 'block';
+      hint.textContent = (m && m.reason) ? `当前音源暂无歌词（${m.reason}）` : '当前音源暂无歌词';
+    } else if (m && m.verified === false) {
+      hint.style.display = 'block';
+      hint.textContent = `歌词可能不匹配：${m.reason || '校验未通过'}，可点「换一版歌词」`;
+    } else {
+      hint.style.display = 'none';
+    }
+  }
+  if (src) {
+    src.textContent = m && m.source ? `歌词来源：${m.source}${m.verified ? ' · 已校验' : ''}` : '';
+  }
+}
+
+// 手动换一版：把已经用过的候选跳过，取下一个
+async function switchLyricVersion() {
+  const song = state.queue[state.current];
+  if (!song) return;
+  const dur = Math.round((audio.duration || 0) * 1000) || Number(song.duration) || 0;
+  const tried = state.lyricSkip || [];
+  if (!tried.length) { toast('没有其他可用的歌词版本'); return; }
+  toast('正在排查其他歌词版本…');
+  await loadLyricFor(song, { duration: dur, skip: tried, force: true, quiet: true });
+  if (state.lyric) toast('已切换到：' + ((state.lyricMeta && state.lyricMeta.source) || '其他版本'));
+  else toast('没有更多可用的歌词版本');
 }
 
 function bindLyricsPage() {
   // 仅左下角专辑封面小块可点击进入歌词页
   $('playerCover')?.addEventListener('click', e => { e.stopPropagation(); openLyricsView(); });
   $('lyricsBackBtn')?.addEventListener('click', e => { e.stopPropagation(); closeLyricsView(); });
+  // 手动换一版歌词（自动排查仍然不够对时用）
+  $('lyricsSwitchBtn')?.addEventListener('click', e => { e.stopPropagation(); switchLyricVersion(); });
 }
 
 /* ---------- 桌面歌词设置 ---------- */

@@ -10,6 +10,7 @@ const fs = require('fs');
 const webapi = require('./sources/webapi');
 const neteaseSource = require('./sources/netease');
 const { matchLyric, matchLyricStrict } = require('./lyric-matcher');
+const lyricResolver = require('./lyric-resolver');
 
 const REGISTRY = {
   netease: require('./sources/netease')
@@ -209,6 +210,13 @@ module.exports = {
     if (kw && kw.lrc) return kw;
     return matchLyricStrict(song);
   },
+  // 歌词自动排查：把当前音源、酷我/QQ、网易云候选全部取词校验，自动选出最对的一版
+  resolveLyric: (song, opts) => lyricResolver.resolveLyric(song, opts || {}, {
+    sourceLyric: s => module.exports.getLyric(s.id),
+    strictLyric: s => module.exports.matchLyricStrict(s),
+    searchNetease: (kw, limit) => neteaseSource.search(kw, limit),
+    neteaseLyric: id => neteaseSource.getLyric(id)
+  }),
   getDetail: id => sourceForId(id).getDetail(rawId(id)),
   // 发现页推荐：优先当前音源；自定义音源普遍不提供推荐，用网易歌单兜底，
   // 并给 id 打上 ns: 前缀，保证点开和播放都路由回网易，不与当前音源串台。

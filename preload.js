@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('musicApi', {
   getLyric: id => call('music:lyric', id),
   matchLyric: (name, artists) => call('music:matchLyric', name, artists),
   matchLyricStrict: song => call('music:matchLyricStrict', song),
+  resolveLyric: (song, opts) => call('music:resolveLyric', song, opts),
   getDetail: id => call('music:detail', id),
   recommend: () => call('music:recommend'),
   discoverPlaylists: () => call('music:discoverPlaylists'),

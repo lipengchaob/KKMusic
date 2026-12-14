@@ -219,6 +219,7 @@ ipcMain.handle('music:playUrl', wrap(song => music.playUrlFor(song)));
 ipcMain.handle('music:lyric', wrap(id => music.getLyric(id)));
 ipcMain.handle('music:matchLyric', wrap((name, artists) => music.matchLyric(name, artists)));
 ipcMain.handle('music:matchLyricStrict', wrap(song => music.matchLyricStrict(song)));
+ipcMain.handle('music:resolveLyric', wrap((song, opts) => music.resolveLyric(song, opts)));
 ipcMain.handle('music:detail', wrap(id => music.getDetail(id)));
 ipcMain.handle('music:recommend', wrap(() => music.recommend()));
 ipcMain.handle('music:discoverPlaylists', wrap(() => music.discoverPlaylists()));
