@@ -181,7 +181,10 @@ function switchView(view) {
   if (view === 'lyrics') renderLyricsView();
   // 侧边栏歌单高亮：仅在歌单详情页保留
   document.querySelectorAll('.tree-item').forEach(t => t.classList.remove('active'));
-  if (view === 'playlist-detail' && state.currentPlaylistId !== undefined) {
+  if (view === 'playlist-detail' && state.currentPlaylistId === SRC_PLAYLIST) {
+    // 从发现页点进来的音源歌单，左侧保持「发现音乐」高亮
+    document.querySelector('.nav-item[data-view="discover"]')?.classList.add('active');
+  } else if (view === 'playlist-detail' && state.currentPlaylistId !== undefined) {
     const key = state.currentPlaylistId === null ? '__fav__' : state.currentPlaylistId;
     document.querySelector(`.tree-item[data-id="${CSS.escape ? CSS.escape(key) : key}"]`)?.classList.add('active');
   }
