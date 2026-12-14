@@ -7,8 +7,9 @@ if (typeof _electronProbe === 'string') {
   const { spawn } = require('child_process');
   const cleanEnv = Object.assign({}, process.env);
   delete cleanEnv.ELECTRON_RUN_AS_NODE;
-  const appDir = require('path').dirname(require('path').resolve(process.argv[1] || __dirname));
-  // 用 cmd 的 start 脱离父进程，避免父 node 退出时连带关闭子进程
+  // main.js 就在应用根目录，直接用 __dirname 作为 app 路径最可靠
+  // （以前用 dirname(resolve(argv[1]))，在 `electron.exe .` 启动时会算成上一级目录，导致子进程找不到 app、窗口不出现）
+  const appDir = __dirname;
   const child = spawn(_electronProbe, [appDir], {
     env: cleanEnv, cwd: appDir, detached: true,
     stdio: 'ignore', windowsHide: false
@@ -25,6 +26,7 @@ const fs = require('fs');
 const music = require('./src/audio');
 
 let lyricWin = null;
+let mainWin = null;
 let lyricIgnore = true; // 鼠标穿透状态
 let lyricBoundsTimer = 0;
 
@@ -126,24 +128,71 @@ function createWindow() {
       webSecurity: false
     }
   });
+  mainWin = win;
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
-  win.on('closed', closeLyricWindow);
+  // 保证窗口一定显示在最前面（个别环境会以隐藏/最小化状态起窗口）
+  win.once('ready-to-show', () => {
+    if (win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+  win.webContents.on('did-fail-load', (_e, code, desc, url) => {
+    startupLog(`did-fail-load ${code} ${desc} ${url}`);
+  });
+  win.webContents.on('render-process-gone', (_e, details) => {
+    startupLog('render-process-gone ' + JSON.stringify(details));
+  });
+  win.on('closed', () => { if (mainWin === win) mainWin = null; closeLyricWindow(); });
   return win;
 }
 
-app.whenReady().then(() => {
-  // 网易云音乐外链需要带 Referer 才能播放
-  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
-    if (details.url.includes('music.126.net') || details.url.includes('music.163.com')) {
-      details.requestHeaders['Referer'] = 'https://music.163.com/';
-    }
-    callback({ requestHeaders: details.requestHeaders });
-  });
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+// 启动日志：排障用，写在用户配置目录，不影响正常使用
+function startupLog(msg) {
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'startup.log'), `[${new Date().toISOString()}] ${msg}\n`);
+  } catch (_) {}
+}
+
+process.on('uncaughtException', e => {
+  startupLog('uncaughtException: ' + ((e && e.stack) || e));
 });
+process.on('unhandledRejection', e => {
+  startupLog('unhandledRejection: ' + ((e && e.stack) || e));
+});
+
+// 单实例：重复点图标时把已有窗口提到前面，而不是再开一个看不见的新窗口
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWin || mainWin.isDestroyed()) { createWindow(); return; }
+    if (mainWin.isMinimized()) mainWin.restore();
+    mainWin.show();
+    mainWin.focus();
+  });
+
+  app.whenReady().then(() => {
+    startupLog('app ready');
+    try {
+      // 网易云音乐外链需要带 Referer 才能播放
+      session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+        if (details.url.includes('music.126.net') || details.url.includes('music.163.com')) {
+          details.requestHeaders['Referer'] = 'https://music.163.com/';
+        }
+        callback({ requestHeaders: details.requestHeaders });
+      });
+      createWindow();
+    } catch (e) {
+      startupLog('createWindow failed: ' + ((e && e.stack) || e));
+    }
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  }).catch(e => {
+    startupLog('whenReady failed: ' + ((e && e.stack) || e));
+  });
+}
 
 app.on('window-all-closed', () => {
   closeLyricWindow();
