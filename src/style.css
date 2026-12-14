@@ -228,6 +228,10 @@ svg { display: block; }
   gap: 22px 18px;
 }
 .playlist-card { cursor: pointer; }
+/* 排行榜：卡片略小，一排放下 6 个榜单 */
+.chart-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px 14px; }
+.chart-grid .playlist-name { font-size: 12.5px; }
+.chart-grid .playlist-play-count { font-size: 10px; padding: 1px 6px; }
 .playlist-cover {
   width: 100%; aspect-ratio: 1;
   border-radius: 10px;
@@ -519,15 +523,6 @@ input[type=range]:hover::-webkit-slider-thumb { opacity: 1; }
 }
 .back-btn:hover { color: var(--accent); }
 .back-btn svg { width: 18px; height: 18px; }
-.pl-back {
-  display: inline-flex; align-items: center; gap: 4px;
-  margin-bottom: 14px; padding: 6px 14px 6px 9px;
-  border: 1px solid var(--border); border-radius: 18px;
-  background: #fff; color: var(--text-sub);
-  font-size: 13px; cursor: pointer; transition: all .15s;
-}
-.pl-back:hover { color: var(--accent); border-color: var(--accent); }
-.pl-back svg { width: 16px; height: 16px; }
 .pl-detail-head { display: flex; gap: 22px; margin-bottom: 24px; }
 .pl-detail-cover {
   width: 180px; height: 180px; flex-shrink: 0;
@@ -553,7 +548,10 @@ input[type=range]:hover::-webkit-slider-thumb { opacity: 1; }
   background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600;
 }
 .pl-action.primary:hover { background: var(--accent-hover); color: #fff; }
-.pl-action.primary svg { width: 15px; height: 15px; }
+/* 返回按钮：与「播放全部」同为 pl-action 规格，并排放在其左侧 */
+.pl-action.primary svg, .pl-action.back svg { width: 15px; height: 15px; }
+.pl-action.back { display: flex; align-items: center; gap: 5px; color: var(--text-sub); }
+.pl-action.back:hover { color: var(--accent); border-color: var(--accent); }
 .pl-action.danger:hover { border-color: #e35c5c; color: #e35c5c; }
 .song-remove {
   color: var(--text-faint); font-size: 12px; padding: 4px 6px; border-radius: 5px;

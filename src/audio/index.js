@@ -219,6 +219,7 @@ module.exports = {
   // 发现页分区：全部是曲库里的真实歌单，点进去就是完整曲目列表
   discoverSections: async () => {
     const nsItem = p => Object.assign({}, p, { id: 'ns:' + p.id });
+    const CHART_PREFER = ['飙升榜', '热歌榜', '新歌榜', '原创榜', '网络热歌榜', '网易云中文说唱榜'];
 
     // 1) 推荐：优先当前音源自带的推荐，没有就用网易云推荐兜底
     let personalized = [];
@@ -227,10 +228,12 @@ module.exports = {
       try { personalized = await neteaseSource.recommend(60); } catch (_) { personalized = []; }
     }
 
-    const [douyinRaw, pool] = await Promise.all([
+    const [douyinRaw, chartRaw, pool] = await Promise.all([
       // 2) 抖音 / 汽水热歌：直接搜曲库真实歌单，按播放量排序，太小的歌单不要
       neteaseSource.searchPlaylists('抖音汽水热歌', 30).catch(() => []),
-      // 3) 分类热门歌单池：撑起多页推荐
+      // 3) 官方排行榜（歌单热度）：整榜曲目，点进去就是完整榜单
+      neteaseSource.toplists(40).catch(() => []),
+      // 4) 分类热门歌单池：撑起多页推荐
       buildMorePool()
     ]);
 
@@ -239,6 +242,13 @@ module.exports = {
       .filter(p => (p.trackCount || 0) >= 50 && !NOISE.test(p.name || ''))
       .sort((a, b) => (b.playCount || 0) - (a.playCount || 0))
       .slice(0, 12);
+
+    // 榜单按常用榜单优先排序，一排 6 个
+    const charts = (Array.isArray(chartRaw) ? chartRaw : [])
+      .map(p => ({ p, rank: CHART_PREFER.indexOf(p.name) }))
+      .sort((a, b) => (a.rank < 0 ? 99 : a.rank) - (b.rank < 0 ? 99 : b.rank))
+      .map(x => x.p)
+      .slice(0, 6);
 
     // 推荐区：个人推荐在前，分类热门补齐，去重后最多 120 张（分页约 8 页）
     const seen = new Set();
@@ -255,6 +265,7 @@ module.exports = {
     return [
       { key: 'hot', title: '热门歌单', items: personalized.slice(0, 5).map(nsItem) },
       { key: 'douyin', title: '抖音 · 汽水热歌', sub: '曲库真实歌单，曲目完整', items: douyin.map(nsItem) },
+      { key: 'charts', title: '排行榜', sub: '官方榜单，整榜曲目', items: charts.map(nsItem) },
       { key: 'more', title: '音源推荐歌单', sub: `${more.length} 张`, items: more }
     ];
   },
