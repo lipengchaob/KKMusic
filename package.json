@@ -20,6 +20,13 @@
   "build": {
     "appId": "com.kkmusic.app",
     "productName": "KKMusic",
+    "artifactName": "KKMusic-Setup-${version}.${ext}",
+    "compression": "maximum",
+    "electronDist": "node_modules/electron/dist",
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
     "files": [
       "main.js",
       "preload.js",
