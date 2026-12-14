@@ -228,10 +228,6 @@ svg { display: block; }
   gap: 22px 18px;
 }
 .playlist-card { cursor: pointer; }
-/* 排行榜：卡片略小，一排放下 6 个榜单 */
-.chart-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px 14px; }
-.chart-grid .playlist-name { font-size: 12.5px; }
-.chart-grid .playlist-play-count { font-size: 10px; padding: 1px 6px; }
 .playlist-cover {
   width: 100%; aspect-ratio: 1;
   border-radius: 10px;

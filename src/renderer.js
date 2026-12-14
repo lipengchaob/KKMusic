@@ -480,11 +480,6 @@ async function loadDiscover() {
     $('douyinTitle').style.display = hasDy ? '' : 'none';
     if (hasDy && dy.sub) $('douyinSub').textContent = dy.sub;
 
-    const ch = byKey.charts || { items: [] };
-    const hasCh = renderDiscoverGrid('chartGrid', ch.items);
-    $('chartTitle').style.display = hasCh ? '' : 'none';
-    if (hasCh && ch.sub) $('chartSub').textContent = ch.sub;
-
     state.discoverAll = (byKey.more && byKey.more.items) || [];
     state.discoverPage = 1;
     const recSub = $('recommendSub');
