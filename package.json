@@ -33,6 +33,7 @@
       "lyric-preload.js",
       "src/**/*",
       "build/icon.ico",
+      "build/icon.png",
       "build/*.base64",
       "scripts/**/*",
       "preview.png.base64",
