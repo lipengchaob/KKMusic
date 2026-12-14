@@ -406,7 +406,9 @@ function makePlaylistCard(pl) {
   const label = tc ? `${tc > 10000 ? (tc / 10000).toFixed(1) + '万' : tc} 首` : fmt(n);
   card.innerHTML = `
     <div class="playlist-play">
-      <img class="playlist-cover" src="${pl.pic || ''}" alt="" loading="lazy">
+      ${pl.pic
+        ? `<img class="playlist-cover" src="${pl.pic}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`
+        : '<div class="playlist-cover"></div>'}
       <span class="playlist-play-count">
         <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>${label}
       </span>
@@ -556,7 +558,9 @@ function renderSongList(containerId, songs, opts = {}) {
     row.innerHTML = `
       <span class="idx">${String(i + 1).padStart(2, '0')}</span>
       <div class="song-main">
-        <img class="song-thumb" src="${s.pic}" alt="" loading="lazy">
+        ${s.pic
+          ? `<img class="song-thumb" src="${s.pic}" alt="" loading="lazy" onerror="this.classList.add('thumb-broken')">`
+          : '<div class="song-thumb thumb-empty"></div>'}
         <div class="song-info">
           <div class="song-name">${escapeHtml(s.name)}</div>
           <div class="song-artist">${escapeHtml(s.artists)}</div>

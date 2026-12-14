@@ -302,6 +302,12 @@ svg { display: block; }
   width: 40px; height: 40px; flex-shrink: 0;
   border-radius: 6px; object-fit: cover; background: var(--bg-soft);
 }
+/* 封面缺失/加载失败时不留破图图标，保持占位色块 */
+.song-thumb.thumb-broken { visibility: hidden; }
+.thumb-empty {
+  display: block;
+  background-image: radial-gradient(circle at 50% 45%, var(--bg-soft) 40%, transparent 41%);
+}
 .song-info { min-width: 0; }
 .song-name {
   font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
