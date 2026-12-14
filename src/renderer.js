@@ -16,7 +16,8 @@ const state = {
   lyricIndex: -1,     // 桌面歌词当前行
   sourceId: 'netease', // 当前音源
   discoverAll: [],    // 发现页音源歌单（热门 + 推荐）
-  discoverPage: 1     // 推荐歌单当前页
+  discoverPage: 1,    // 推荐歌单当前页
+  srcPlaylist: null   // 正在查看的音源歌单 {id, name, songs}
 };
 
 /* ---------- 桌面歌词 ---------- */
@@ -310,12 +311,14 @@ function makePlaylistCard(pl) {
   const card = document.createElement('div');
   card.className = 'playlist-card';
   const n = Number(pl.playCount) || 0;
-  const count = n > 10000 ? (n / 10000).toFixed(0) + '万' : n;
+  const tc = Number(pl.trackCount) || 0;
+  const fmt = v => v > 10000 ? (v / 10000).toFixed(0) + '万' : String(v);
+  const label = tc ? `${tc > 10000 ? (tc / 10000).toFixed(1) + '万' : tc} 首` : fmt(n);
   card.innerHTML = `
     <div class="playlist-play">
       <img class="playlist-cover" src="${pl.pic || ''}" alt="" loading="lazy">
       <span class="playlist-play-count">
-        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>${count}
+        <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z"/></svg>${label}
       </span>
     </div>
     <div class="playlist-name">${escapeHtml(pl.name || '')}</div>`;
@@ -323,7 +326,6 @@ function makePlaylistCard(pl) {
   return card;
 }
 
-const DISCOVER_HOT_COUNT = 5;
 const DISCOVER_PAGE_SIZE = 15;
 
 function renderRecommendPage() {
@@ -331,7 +333,7 @@ function renderRecommendPage() {
   const pager = $('playlistPager');
   const recTitle = $('recommendTitle');
   if (!recGrid) return;
-  const all = (state.discoverAll || []).slice(DISCOVER_HOT_COUNT);
+  const all = state.discoverAll || [];
   const pages = Math.max(1, Math.ceil(all.length / DISCOVER_PAGE_SIZE));
   if (state.discoverPage > pages) state.discoverPage = pages;
   if (state.discoverPage < 1) state.discoverPage = 1;
@@ -356,16 +358,39 @@ function renderRecommendPage() {
   add(arrowPath('next'), Math.min(pages, state.discoverPage + 1), 'pager-arrow');
 }
 
+// 一组歌单卡片；返回是否有内容
+function renderDiscoverGrid(gridId, items) {
+  const grid = $(gridId);
+  if (!grid) return false;
+  grid.innerHTML = '';
+  (items || []).forEach(pl => grid.appendChild(makePlaylistCard(pl)));
+  grid.style.display = (items && items.length) ? '' : 'none';
+  return !!(items && items.length);
+}
+
 async function loadDiscover() {
   const loading = $('discoverLoading');
-  const hotGrid = $('hotPlaylistGrid');
   try {
-    const list = await call('discoverPlaylists');
-    state.discoverAll = Array.isArray(list) ? list : [];
-    if (hotGrid) {
-      hotGrid.innerHTML = '';
-      state.discoverAll.slice(0, DISCOVER_HOT_COUNT).forEach(pl => hotGrid.appendChild(makePlaylistCard(pl)));
-    }
+    const sections = await call('discoverSections');
+    const byKey = {};
+    (sections || []).forEach(s => { byKey[s.key] = s; });
+
+    const hot = byKey.hot || { items: [] };
+    renderDiscoverGrid('hotPlaylistGrid', hot.items);
+    $('hotTitle').style.display = hot.items.length ? '' : 'none';
+
+    const dy = byKey.douyin || { items: [] };
+    const hasDy = renderDiscoverGrid('douyinGrid', dy.items);
+    $('douyinTitle').style.display = hasDy ? '' : 'none';
+    if (hasDy && dy.sub) $('douyinSub').textContent = dy.sub;
+
+    const ch = byKey.charts || { items: [] };
+    const hasCh = renderDiscoverGrid('chartGrid', ch.items);
+    $('chartTitle').style.display = hasCh ? '' : 'none';
+    if (hasCh && ch.sub) $('chartSub').textContent = ch.sub;
+
+    state.discoverAll = (byKey.more && byKey.more.items) || [];
+    state.discoverPage = 1;
     if (loading) loading.style.display = 'none';
     renderRecommendPage();
   } catch (e) {
@@ -376,17 +401,26 @@ async function loadDiscover() {
   }
 }
 
+// 点开音源歌单：进入只读歌单页，展示完整曲目列表
+const SRC_PLAYLIST = '__src__';
 async function openDiscoverPlaylist(id, name) {
   toast('正在加载歌单…');
   try {
     const data = await call('playlist', id);
-    if (!data || !data.songs || !data.songs.length) { toast('歌单暂无歌曲'); return; }
-    playQueue(data.songs, 0);
-    switchView('search');
-    $('searchInput').value = '';
-    $('searchEmpty').style.display = 'flex';
-    $('searchResults').style.display = 'none';
-    toast(`已播放歌单：${name || ''}`);
+    const songs = (data && data.songs) || [];
+    if (!songs.length) { toast('歌单暂无歌曲'); return; }
+    const title = (data && data.name) || name || '歌单';
+    state.srcPlaylist = { id, name: title, songs };
+    state.currentPlaylistId = SRC_PLAYLIST;
+    $('plDetailKind').textContent = '音源歌单';
+    $('plDetailName').textContent = title;
+    $('plDetailCount').textContent = `${songs.length} 首歌曲`;
+    $('plRenameBtn').style.display = 'none';
+    $('plDeleteBtn').style.display = 'none';
+    $('playlistEmpty').style.display = 'none';
+    renderSongList('playlistList', songs, { addToPlaylist: true, limitRows: 400 });
+    switchView('playlist-detail');
+    toast(`已载入「${title}」${songs.length} 首`);
   } catch (e) {
     toast('加载歌单失败：' + e.message);
   }
@@ -399,12 +433,14 @@ function escapeHtml(s) {
 
 function renderSongList(containerId, songs, opts = {}) {
   // opts.addToPlaylist: 显示“+ 添加到歌单”按钮；opts.removeFrom: 歌单 id，显示移除按钮
+  // opts.limitRows: 只渲染前 N 行（大歌单几百上千首，避免一次塞满 DOM），双击/播放全部仍用完整列表
   const box = $(containerId);
   box.innerHTML = `
     <div class="song-header">
       <span>#</span><span>音乐标题</span><span>专辑</span><span>时长</span><span></span>
     </div>`;
-  songs.forEach((s, i) => {
+  const rows = opts.limitRows ? songs.slice(0, opts.limitRows) : songs;
+  rows.forEach((s, i) => {
     const row = document.createElement('div');
     row.className = 'song-row';
     row.dataset.index = i;
@@ -454,6 +490,12 @@ function renderSongList(containerId, songs, opts = {}) {
     });
     box.appendChild(row);
   });
+  if (rows.length < songs.length) {
+    const note = document.createElement('div');
+    note.className = 'song-more-note';
+    note.textContent = `仅显示前 ${rows.length} 首，共 ${songs.length} 首；双击任意歌曲或点「播放全部」按整张歌单播放`;
+    box.appendChild(note);
+  }
   highlightPlaying(containerId);
 }
 
@@ -463,8 +505,11 @@ function highlightPlaying(containerId) {
   let list = state.library;
   if (containerId === 'searchList') list = state.searchSongs;
   else if (containerId === 'playlistList') {
-    const pl = getPlaylist(state.currentPlaylistId);
-    list = pl ? pl.songs : [];
+    if (state.currentPlaylistId === SRC_PLAYLIST) list = (state.srcPlaylist && state.srcPlaylist.songs) || [];
+    else {
+      const pl = getPlaylist(state.currentPlaylistId);
+      list = pl ? pl.songs : [];
+    }
   } else if (containerId === 'historyList') list = state.history;
   rows.forEach((r, i) => {
     const song = list[i];
@@ -705,14 +750,18 @@ function bindPlaylistEvents() {
   $('nameModal')?.addEventListener('click', e => { if (e.target === $('nameModal')) closeNameModal(); });
   $('plRenameBtn')?.addEventListener('click', () => showNameModal('rename'));
   $('plDeleteBtn')?.addEventListener('click', () => {
-    if (state.currentPlaylistId) deletePlaylist(state.currentPlaylistId);
+    if (state.currentPlaylistId && state.currentPlaylistId !== SRC_PLAYLIST) deletePlaylist(state.currentPlaylistId);
   });
   $('plPlayAllBtn')?.addEventListener('click', () => {
-    const pl = getPlaylist(state.currentPlaylistId);
-    const songs = pl ? (pl.songs || []) : state.library;
+    let songs;
+    if (state.currentPlaylistId === SRC_PLAYLIST) songs = (state.srcPlaylist && state.srcPlaylist.songs) || [];
+    else {
+      const pl = getPlaylist(state.currentPlaylistId);
+      songs = pl ? (pl.songs || []) : state.library;
+    }
     if (!songs.length) { toast('歌单里还没有歌曲'); return; }
     playQueue(songs, 0);
-    toast('开始播放歌单');
+    toast(`开始播放歌单（${songs.length} 首）`);
   });
   $('addToCancel')?.addEventListener('click', closeAddToModal);
   $('addToModal')?.addEventListener('click', e => { if (e.target === $('addToModal')) closeAddToModal(); });
@@ -795,7 +844,9 @@ async function playAt(index) {
     // 先把完整歌曲信息补回音源缓存：重启后历史歌曲只剩 id，
     // 没有这步取链会拿不到来源平台标记，导致误报“无音源可播放”。
     window.musicApi.primeSong(song).catch(() => {});
-    const url = await call('getUrl', song.id);
+    // 网易云歌单/榜单里的曲子：后端会先拿歌名+歌手去当前音源找完整版，找不到再用网易试听
+    let url = null;
+    try { url = await call('playUrl', song); } catch (_) { url = await call('getUrl', song.id); }
     if (!url) { toast('该歌曲暂无可播放音源'); return; }
     audio.src = url;
     audio.play().catch(() => toast('播放失败，请重试'));
@@ -844,6 +895,14 @@ audio.addEventListener('play', () => {
   $('lyricsCover')?.classList.add('spinning');
   if (lyricEnabled) window.musicApi.lyricPlaying(true).catch(() => {});
   startLyricTicker();
+});
+// 网易云歌单里的冷门/外语曲目，当前音源找不到同款时会退回 30 秒试听，提示一下
+audio.addEventListener('loadedmetadata', () => {
+  const song = state.queue[state.current];
+  if (!song || !String(song.id).startsWith('nid:')) return;
+  if (audio.duration > 0 && audio.duration <= 35) {
+    toast('当前音源没找到这首歌的完整版，先试听 30 秒');
+  }
 });
 audio.addEventListener('pause', () => {
   $('playBtn').classList.remove('playing');

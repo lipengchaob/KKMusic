@@ -165,12 +165,14 @@ function wrap(fn) {
 ipcMain.handle('music:resolveLink', wrap(input => music.resolveLink(input)));
 ipcMain.handle('music:search', wrap((kw, limit) => music.search(kw, limit)));
 ipcMain.handle('music:url', wrap(id => music.getPlayUrl(id)));
+ipcMain.handle('music:playUrl', wrap(song => music.playUrlFor(song)));
 ipcMain.handle('music:lyric', wrap(id => music.getLyric(id)));
 ipcMain.handle('music:matchLyric', wrap((name, artists) => music.matchLyric(name, artists)));
 ipcMain.handle('music:matchLyricStrict', wrap(song => music.matchLyricStrict(song)));
 ipcMain.handle('music:detail', wrap(id => music.getDetail(id)));
 ipcMain.handle('music:recommend', wrap(() => music.recommend()));
 ipcMain.handle('music:discoverPlaylists', wrap(() => music.discoverPlaylists()));
+ipcMain.handle('music:discoverSections', wrap(() => music.discoverSections()));
 ipcMain.handle('music:primeSong', wrap(song => ({ primed: music.primeSong(song) })));
 ipcMain.handle('music:playlist', wrap(id => music.playlistDetail(id)));
 ipcMain.handle('music:addCustomSource', wrap((url, name) => music.addCustomSource(url, name)));

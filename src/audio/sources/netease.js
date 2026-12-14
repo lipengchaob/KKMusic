@@ -92,18 +92,67 @@ async function getDetail(id) {
   }
 }
 
+// 歌单统一结构：曲目数 trackCount 用于告诉用户“点进去有多少首”
+function normalizePlaylist(p) {
+  if (!p) return null;
+  return {
+    id: p.id,
+    name: p.name || '',
+    pic: p.coverImgUrl || p.picUrl || '',
+    playCount: p.playCount || p.playcount || 0,
+    trackCount: p.trackCount || 0,
+    type: 'playlist'
+  };
+}
+
 async function recommend(limit = 20) {
   try {
     const res = await api.personalized({ limit: Math.max(1, Math.min(100, Number(limit) || 20)) });
     const list = res.body && res.body.result;
     if (!Array.isArray(list)) return [];
-    return list.map(r => ({
-      id: r.id,
-      name: r.name,
-      pic: r.picUrl || '',
-      playCount: r.playCount || 0,
-      type: 'playlist'
-    }));
+    return list.map(normalizePlaylist).filter(Boolean);
+  } catch (e) {
+    return [];
+  }
+}
+
+// 按关键词搜歌单：曲库里真实存在的歌单，曲目完整（可达上百上千首）
+async function searchPlaylists(keyword, limit = 10) {
+  try {
+    const res = await api.search({ keywords: keyword, type: 1000, limit, offset: 0 });
+    const list = res.body && res.body.result && res.body.result.playlists;
+    if (!Array.isArray(list)) return [];
+    return list.map(normalizePlaylist).filter(Boolean);
+  } catch (e) {
+    return [];
+  }
+}
+
+// 按分类取歌单：抖音 / 热歌 / 华语 / 流行 …
+async function categoryPlaylists(cat, limit = 12, offset = 0) {
+  try {
+    const res = await api.top_playlist({ cat, limit, offset, order: 'hot' });
+    const list = res.body && res.body.playlists;
+    if (!Array.isArray(list)) return [];
+    return list.map(normalizePlaylist).filter(Boolean);
+  } catch (e) {
+    return [];
+  }
+}
+
+// 官方排行榜（飙升榜 / 热歌榜 …），id 可直接当歌单 id 取详情
+async function toplists(limit = 40) {
+  try {
+    const res = await api.toplist();
+    const list = (res.body && res.body.list) || [];
+    return list.slice(0, limit).map(p => ({
+      id: p.id,
+      name: p.name || '',
+      pic: p.coverImgUrl || '',
+      playCount: 0,
+      trackCount: p.trackCount || 0,
+      type: 'chart'
+    })).filter(p => p.id && p.name);
   } catch (e) {
     return [];
   }
@@ -131,5 +180,8 @@ module.exports = {
   getLyric,
   getDetail,
   recommend,
+  searchPlaylists,
+  categoryPlaylists,
+  toplists,
   playlistDetail
 };
